@@ -26,6 +26,123 @@ class TestRXV(unittest.TestCase):
             'http://%s/YamahaRemoteControl/desc.xml' % FAKE_IP)
 
 
+class TestWithoutSsdp(unittest.TestCase):
+
+    @requests_mock.mock()
+    def test_model_name(self, m):
+        m.get(DESC_XML, text=sample_content('rx-v675-desc.xml'))
+        self.assertEqual(rxv.RXV(CTRL_URL).model_name, 'RX-V675')
+        self.assertEqual(rxv.RXV(CTRL_URL, 'RX-V673').model_name, 'RX-V673')
+
+    @requests_mock.mock()
+    def test_friendly_name(self, m):
+        m.get(DESC_XML, text=sample_content('rx-v675-desc.xml'))
+        m.post(CTRL_URL, text='<YAMAHA_AV rsp="GET" RC="0"><System><Misc>'
+                              '<Network><Network_Name>Living Room</Network_Name>'
+                              '</Network></Misc></System></YAMAHA_AV>')
+        rec = rxv.RXV(CTRL_URL)
+        self.assertEqual(rec.friendly_name, 'Living Room')
+        self.assertIn('<Network_Name>GetParam</Network_Name>',
+                      m.last_request.text)
+        self.assertNotIn('Main_Zone', m.last_request.text)
+        # cached: no second request
+        self.assertEqual(rec.friendly_name, 'Living Room')
+        self.assertEqual(m.call_count, 2)
+
+    @requests_mock.mock()
+    def test_friendly_name_given(self, m):
+        m.get(DESC_XML, text=sample_content('rx-v675-desc.xml'))
+        rec = rxv.RXV(CTRL_URL, friendly_name='Den')
+        self.assertEqual(rec.friendly_name, 'Den')
+        self.assertEqual(m.call_count, 1)
+
+    @requests_mock.mock()
+    def test_friendly_name_blank(self, m):
+        m.get(DESC_XML, text=sample_content('rx-v675-desc.xml'))
+        m.post(CTRL_URL, text='<YAMAHA_AV rsp="GET" RC="0"><System><Misc>'
+                              '<Network><Network_Name></Network_Name>'
+                              '</Network></Misc></System></YAMAHA_AV>')
+        rec = rxv.RXV(CTRL_URL)
+        self.assertIsNone(rec.friendly_name)
+        self.assertIsNone(rec.friendly_name)
+        self.assertEqual(m.call_count, 2)
+
+    @requests_mock.mock()
+    def test_friendly_name_error(self, m):
+        m.get(DESC_XML, text=sample_content('rx-v675-desc.xml'))
+        m.post(CTRL_URL, text='<YAMAHA_AV rsp="GET" RC="2"></YAMAHA_AV>')
+        rec = rxv.RXV(CTRL_URL)
+        self.assertIsNone(rec.friendly_name)
+        self.assertIsNone(rec.friendly_name)
+        self.assertEqual(m.call_count, 2)
+
+    @requests_mock.mock()
+    def test_not_in_desc(self, m):
+        # neither Unit_Name nor Network_Name: nothing to read
+        m.get(DESC_XML, text='<Unit_Description Version="1.2">'
+                             '</Unit_Description>')
+        rec = rxv.RXV(CTRL_URL)
+        self.assertIsNone(rec.model_name)
+        self.assertIsNone(rec.friendly_name)
+        self.assertEqual(m.call_count, 1)
+
+
+class TestSystemId(unittest.TestCase):
+
+    def _system_id(self, m, response):
+        """Return system_id twice; assert one request was sent."""
+        m.get(DESC_XML, text=sample_content('rx-v675-desc.xml'))
+        m.post(CTRL_URL, text=response)
+        rec = rxv.RXV(CTRL_URL)
+        first = rec.system_id
+        self.assertEqual(m.call_count, 2)
+        self.assertIn('<System><Config>GetParam</Config></System>',
+                      m.last_request.text)
+        self.assertNotIn('Main_Zone', m.last_request.text)
+        # cached: no second request
+        self.assertEqual(rec.system_id, first)
+        self.assertEqual(m.call_count, 2)
+        return first
+
+    @requests_mock.mock()
+    def test_system_id(self, m):
+        self.assertEqual(
+            self._system_id(m, sample_content('htr-4065-system-config-resp.xml')),
+            '0A1B2C3D')
+
+    @requests_mock.mock()
+    def test_system_id_padded(self, m):
+        self.assertEqual(
+            self._system_id(m, '<YAMAHA_AV rsp="GET" RC="0"><System><Config>'
+                               '<System_ID> 0A1B2C3D </System_ID>'
+                               '</Config></System></YAMAHA_AV>'),
+            '0A1B2C3D')
+
+    @requests_mock.mock()
+    def test_system_id_missing(self, m):
+        self.assertIsNone(
+            self._system_id(m, '<YAMAHA_AV rsp="GET" RC="0"><System><Config>'
+                               '<Model_Name>RX-V675</Model_Name>'
+                               '</Config></System></YAMAHA_AV>'))
+
+    @requests_mock.mock()
+    def test_system_id_blank(self, m):
+        self.assertIsNone(
+            self._system_id(m, '<YAMAHA_AV rsp="GET" RC="0"><System><Config>'
+                               '<System_ID>   </System_ID>'
+                               '</Config></System></YAMAHA_AV>'))
+
+    @requests_mock.mock()
+    def test_system_id_unsupported(self, m):
+        self.assertIsNone(
+            self._system_id(m, '<YAMAHA_AV rsp="GET" RC="2"></YAMAHA_AV>'))
+
+    @requests_mock.mock()
+    def test_system_id_empty_response(self, m):
+        # some receivers answer unknown requests with an empty body
+        self.assertIsNone(self._system_id(m, ''))
+
+
 class TestDesc(unittest.TestCase):
 
     @requests_mock.mock()

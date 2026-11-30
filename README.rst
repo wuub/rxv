@@ -60,7 +60,8 @@ In most cases **rxv** module will manage to obtain locations of local compatible
 
 
 `ctrl_url` can also be given directly, e.g. when the address of the receiver
-is known or SSDP is not available on the network::
+is known or SSDP is not available on the network. `model_name` and
+`friendly_name` are read from the receiver unless they are given::
 
   >>> rx = rxv.RXV("http://192.168.1.116:80/YamahaRemoteControl/ctrl", "RX-V473")
 

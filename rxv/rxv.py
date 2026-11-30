@@ -52,6 +52,8 @@ YamahaCommand = '<YAMAHA_AV cmd="{command}">{payload}</YAMAHA_AV>'
 Zone = '<{zone}>{request_text}</{zone}>'
 BasicStatusGet = '<Basic_Status>GetParam</Basic_Status>'
 PartyMode = '<System><Party_Mode><Mode>{state}</Mode></Party_Mode></System>'
+NetworkName = '<System><Misc><Network><Network_Name>{value}</Network_Name>' \
+              '</Network></Misc></System>'
 PowerControl = '<Power_Control><Power>{state}</Power></Power_Control>'
 PowerControlSleep = '<Power_Control><Sleep>{sleep_value}</Sleep></Power_Control>'
 Input = '<Input><Input_Sel>{input_name}</Input_Sel></Input>'
@@ -109,9 +111,9 @@ CURSOR_UP = "Up"
 
 class RXV(object):
 
-    def __init__(self, ctrl_url, model_name="Unknown",
+    def __init__(self, ctrl_url, model_name=None,
                  serial_number=None, zone="Main_Zone",
-                 friendly_name='Unknown', unit_desc_url=None,
+                 friendly_name=None, unit_desc_url=None,
                  http_timeout=10.0):
         if re.match(r"\d{1,3}\.\d{1,3}\.\d{1,3}.\d{1,3}", ctrl_url):
             # backward compatibility: accept ip address as a contorl url
@@ -145,6 +147,8 @@ class RXV(object):
                     ))
                 return
             self._desc_xml = cElementTree.fromstring(desc_xml)
+            if self.model_name is None:
+                self.model_name = self._desc_xml.get('Unit_Name')
         except xml.etree.ElementTree.ParseError:
             logger.exception("Invalid XML returned for request %s: %s",
                              self.unit_desc_url, desc_xml)
@@ -213,6 +217,24 @@ class RXV(object):
             self._system_id_cache = self._get_system_text(
                 ConfigGet.format(src_name='System'), 'System_ID')
         return self._system_id_cache or None
+
+    @property
+    def friendly_name(self):
+        """Name of the unit on the network.
+
+        Read from the receiver if it was not given (e.g. by SSDP
+        discovery). None if the receiver does not report one. The result
+        is cached.
+        """
+        if self._friendly_name is None and self.supports_method(
+                'System', 'Misc', 'Network', 'Network_Name'):
+            self._friendly_name = self._get_system_text(
+                NetworkName.format(value=GetParam), 'Network_Name')
+        return self._friendly_name or None
+
+    @friendly_name.setter
+    def friendly_name(self, value):
+        self._friendly_name = value
 
     @property
     def basic_status(self):

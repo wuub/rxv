@@ -59,9 +59,16 @@ In most cases **rxv** module will manage to obtain locations of local compatible
   {'hdmi2': 'on', 'hdmi1': 'off'}
 
 
-If SSDP causes you some problems, `ctrl_url` can be provided by hand.::
+`ctrl_url` can also be given directly, e.g. when the address of the receiver
+is known or SSDP is not available on the network::
 
   >>> rx = rxv.RXV("http://192.168.1.116:80/YamahaRemoteControl/ctrl", "RX-V473")
+
+Only discovery sets `serial_number`. A stable ID of the unit can be read from
+the receiver in both cases (`None` if it reports none)::
+
+  >>> rx.system_id
+  '0A1B2C3D'
 
 
 License

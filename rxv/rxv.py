@@ -128,6 +128,7 @@ class RXV(object):
         self._zone = zone
         self._surround_programs_cache = None
         self._scenes_cache = None
+        self._system_id_cache = None
         self._session = requests.Session()
         self._discover_features()
 
@@ -191,6 +192,27 @@ class RXV(object):
             logger.exception("Invalid XML returned for request %s: %s",
                              request_text, res.content)
             raise
+
+    def _get_system_text(self, request_text, tag):
+        """GET a System value; "" if the receiver does not report it."""
+        try:
+            res = self._request('GET', request_text, zone_cmd=False)
+        except (ResponseException, xml.etree.ElementTree.ParseError):
+            return ""
+        return self.safe_get(res, [tag])
+
+    @property
+    def system_id(self):
+        """Stable ID of the unit, read from the receiver's System Config.
+
+        Unlike serial_number, which only SSDP discovery sets, it is also
+        available when RXV is created from a control URL. None if the
+        receiver does not report one. The result is cached.
+        """
+        if self._system_id_cache is None:
+            self._system_id_cache = self._get_system_text(
+                ConfigGet.format(src_name='System'), 'System_ID')
+        return self._system_id_cache or None
 
     @property
     def basic_status(self):

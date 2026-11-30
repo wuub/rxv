@@ -26,6 +26,62 @@ class TestRXV(unittest.TestCase):
             'http://%s/YamahaRemoteControl/desc.xml' % FAKE_IP)
 
 
+class TestSystemId(unittest.TestCase):
+
+    def _system_id(self, m, response):
+        """Return system_id twice; assert one request was sent."""
+        m.get(DESC_XML, text=sample_content('rx-v675-desc.xml'))
+        m.post(CTRL_URL, text=response)
+        rec = rxv.RXV(CTRL_URL)
+        first = rec.system_id
+        self.assertEqual(m.call_count, 2)
+        self.assertIn('<System><Config>GetParam</Config></System>',
+                      m.last_request.text)
+        self.assertNotIn('Main_Zone', m.last_request.text)
+        # cached: no second request
+        self.assertEqual(rec.system_id, first)
+        self.assertEqual(m.call_count, 2)
+        return first
+
+    @requests_mock.mock()
+    def test_system_id(self, m):
+        self.assertEqual(
+            self._system_id(m, sample_content('htr-4065-system-config-resp.xml')),
+            '0A1B2C3D')
+
+    @requests_mock.mock()
+    def test_system_id_padded(self, m):
+        self.assertEqual(
+            self._system_id(m, '<YAMAHA_AV rsp="GET" RC="0"><System><Config>'
+                               '<System_ID> 0A1B2C3D </System_ID>'
+                               '</Config></System></YAMAHA_AV>'),
+            '0A1B2C3D')
+
+    @requests_mock.mock()
+    def test_system_id_missing(self, m):
+        self.assertIsNone(
+            self._system_id(m, '<YAMAHA_AV rsp="GET" RC="0"><System><Config>'
+                               '<Model_Name>RX-V675</Model_Name>'
+                               '</Config></System></YAMAHA_AV>'))
+
+    @requests_mock.mock()
+    def test_system_id_blank(self, m):
+        self.assertIsNone(
+            self._system_id(m, '<YAMAHA_AV rsp="GET" RC="0"><System><Config>'
+                               '<System_ID>   </System_ID>'
+                               '</Config></System></YAMAHA_AV>'))
+
+    @requests_mock.mock()
+    def test_system_id_unsupported(self, m):
+        self.assertIsNone(
+            self._system_id(m, '<YAMAHA_AV rsp="GET" RC="2"></YAMAHA_AV>'))
+
+    @requests_mock.mock()
+    def test_system_id_empty_response(self, m):
+        # some receivers answer unknown requests with an empty body
+        self.assertIsNone(self._system_id(m, ''))
+
+
 class TestDesc(unittest.TestCase):
 
     @requests_mock.mock()
